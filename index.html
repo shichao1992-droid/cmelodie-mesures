@@ -571,8 +571,11 @@ function pushItems(){
   getJson("data/items.json").catch(function(){}).then(function(){return putJson("data/items.json",{at:itemsAt,list:items},"清单 MC")})
   .then(function(){toast(tr("清单已同步给所有手机","Liste envoyée à tous les téléphones"))}).catch(function(){toast(tr("清单上传失败，稍后再导入一次","Échec de l’envoi de la liste, réimportez plus tard"))});
 }
-setInterval(function(){if(document.visibilityState==="visible")pull()},60000);
-document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")pull()});
+/* 自动更新：发现新版本就重新加载（正在录入时不打断） */
+var APPV="20261203a";
+function checkV(){fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){var m=t.match(new RegExp("APP"+"V=\"([0-9a-z]+)\""));if(m&&m[1]!==APPV&&!ui.key&&!busy)location.reload()}).catch(function(){})}
+setInterval(function(){if(document.visibilityState==="visible"){pull();checkV()}},60000);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){pull();checkV()}});
 window.addEventListener("online",function(){push()});
 
 /* 事件 */
