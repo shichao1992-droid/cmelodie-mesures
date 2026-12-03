@@ -329,8 +329,8 @@ function form(){
   ids.forEach(function(t){
     var F=fieldsOf(t,o),req=F.filter(function(f){return f.req}),opt=F.filter(function(f){return !f.req});
     if(ids.length>1)html+='<div class="h2">'+tLabel(t)+'</div>';
-    html+='<div class="dia" data-t="'+t+'">'+SVG[t]+'</div><div class="fields">'+req.map(function(f){return fldHtml(f,r)}).join("")+'</div>';
-    if(opt.length){var openO=ui.optOpen||opt.some(function(f){return r&&r.m&&r.m[f.k]!=null});
+    html+='<div class="dia" data-t="'+t+'">'+SVG[t]+'</div><div class="fields">'+F.map(function(f){return fldHtml(f,r)}).join("")+'</div>';
+    /* 不再分必填/选填：所有项目直接显示 */if(false){var openO=ui.optOpen||opt.some(function(f){return r&&r.m&&r.m[f.k]!=null});
       html+='<button class="linkbtn" data-opt="'+t+'">'+(openO?"▾ ":"▸ ")+tr("选填项","Facultatif")+' ('+opt.length+')</button><div class="fields opt" data-for="'+t+'"'+(openO?'':' hidden')+'>'+opt.map(function(f){return fldHtml(f,r)}).join("")+'</div>';}
   });
   html+='<div class="fields"><div class="fld" data-k="poids"><span class="let g">g</span><label for="i-poids">'+(isSet(ids)?tr("整套净重（克）","Poids net de l’ensemble (g)"):tr("单件净重（克）","Poids net unitaire (g)"))+'</label><input id="i-poids" inputmode="numeric" enterkeyhint="done" value="'+(r&&r.poids?r.poids:"")+'" placeholder="g" autocomplete="off"></div></div>';
@@ -383,8 +383,8 @@ function doSave(){
   if(cfg.repo&&!cfg.name){msg.innerHTML=tr("先在「设置」页填你的名字","Indiquez d’abord votre nom dans Réglages");msg.classList.add("show");return}
   document.querySelectorAll(".fld").forEach(function(x){x.classList.remove("warn")});
   var F=allFields(ids,o),keep={};
-  F.forEach(function(f){keep[f.k]=1;if(f.req&&m[f.k]==null)miss.push((f.let?f.let+" ":"")+tr(f.z,f.fr))});
-  if(m.poids==null)miss.push(tr("重量","Poids"));
+  /* 没有必填项：至少填一个数字就能保存 */F.forEach(function(f){keep[f.k]=1});
+  if(m.poids==null&&!F.some(function(f){return m[f.k]!=null}))miss.push(tr("至少填一个尺寸或重量","au moins une mesure ou le poids"));
   if(miss.length){msg.innerHTML="<b>"+tr("还没填：","À remplir : ")+"</b>"+miss.join(", ");msg.classList.add("show");return}
   F.forEach(function(f){var v=m[f.k];if(v==null)return;var rg=rangeOf(f.k);if(v<rg[0]||v>rg[1]){warn.push(tr(f.z,f.fr)+" "+fmt(v)+" cm");var el=document.querySelector('.fld[data-k="'+f.k+'"]');if(el)el.classList.add("warn")}});
   var pw=rangeOf("weight");if(m.poids<pw[0]||m.poids>pw[1])warn.push(tr("重量","Poids")+" "+m.poids+" g");
@@ -572,7 +572,7 @@ function pushItems(){
   .then(function(){toast(tr("清单已同步给所有手机","Liste envoyée à tous les téléphones"))}).catch(function(){toast(tr("清单上传失败，稍后再导入一次","Échec de l’envoi de la liste, réimportez plus tard"))});
 }
 /* 自动更新：发现新版本就重新加载（正在录入时不打断） */
-var APPV="20261203a";
+var APPV="20261203b";
 function checkV(){fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){var m=t.match(new RegExp("APP"+"V=\"([0-9a-z]+)\""));if(m&&m[1]!==APPV&&!ui.key&&!busy)location.reload()}).catch(function(){})}
 setInterval(function(){if(document.visibilityState==="visible"){pull();checkV()}},60000);
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){pull();checkV()}});
