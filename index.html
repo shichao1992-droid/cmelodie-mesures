@@ -555,7 +555,7 @@ function push(){
   if(busy){dirty=true;save("m2.dirty",true);return Promise.resolve()}
   busy=true;dirty=false;setSync("",tr("上传中…","Envoi…"));
   var path="data/mesures-"+slug(cfg.name)+".json",mine={};
-  Object.keys(store).forEach(function(k){if(store[k].by===cfg.name)mine[k]=store[k]});
+  Object.keys(store).forEach(function(k){if(slug(store[k].by)===slug(cfg.name))mine[k]=store[k]});
   var p=shas[path]?Promise.resolve():getJson(path);
   return p.then(function(){return putJson(path,{name:cfg.name,recs:mine},"mesures "+cfg.name)})
   .then(function(){busy=false;setSync("ok","✓ "+stamp());if(dirty)return push();save("m2.dirty",false)})
