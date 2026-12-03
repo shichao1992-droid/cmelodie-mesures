@@ -215,7 +215,9 @@ var store=load("m2.recs",{});     // key ref|taille，含删除标记
 var itemsAt=load("m2.itemsAt",0);
 var cfg=load("m2.cfg",{repo:"",token:"",name:""});
 var recs={};
-function rebuild(){recs={};Object.keys(store).forEach(function(k){var r=store[k];if(r&&!r.deleted){if(!r.ids){r=migrate(r);store[k]=r}recs[k]=r}})}
+function rebuild(){recs={};Object.keys(store).forEach(function(k){var r=store[k];if(r&&!r.deleted){if(!r.ids){r=migrate(r);store[k]=r}recs[k]=r}});fillT()}
+    /* 清单没有尺码时，按款号对上已有记录（同一款号只有一个尺码记录才自动对上） */
+    function fillT(){var byRef={};Object.keys(recs).forEach(function(k){var i=k.indexOf("|"),rf=k.slice(0,i),t=k.slice(i+1);if(!t)return;(byRef[rf]=byRef[rf]||[]).push(t)});items.forEach(function(it){if(it.taille)return;var ts=byRef[it.ref];if(ts&&ts.length===1&&!recs[key(it.ref,"")])it.taille=ts[0]})}
 rebuild();
 (function(){try{var p=new URLSearchParams(location.search);if(p.get("admin")==="1"){cfg.admin=true;save("m2.cfg",cfg)}
   if(p.get("gh")&&p.get("t")){cfg.repo=p.get("gh");cfg.token=p.get("t");save("m2.cfg",cfg)}}catch(e){}})();
@@ -489,7 +491,7 @@ function importMC(e){
       var s=[r[ix.y],r[ix.s]].filter(function(x){return x!=null&&x!==""}).join(" ");
       out.push({ref:ref,taille:t,cat:String(r[ix.cat]||"").trim(),saison:s,comp:String(r[ix.comp]||"").trim()});
     });
-    items=out;itemsAt=Date.now();save("m2.items",items);save("m2.itemsAt",itemsAt);pushItems();$("mcinfo").textContent=tr("已导入 ","Importé : ")+out.length+tr(" 个款号/尺码"," réf./tailles");toast(tr("导入完成","Import terminé"));$("count").textContent=items.filter(function(i){return recs[key(i.ref,i.taille)]}).length+" / "+items.length;
+    items=out;fillT();itemsAt=Date.now();save("m2.items",items);save("m2.itemsAt",itemsAt);pushItems();$("mcinfo").textContent=tr("已导入 ","Importé : ")+out.length+tr(" 个款号/尺码"," réf./tailles");toast(tr("导入完成","Import terminé"));$("count").textContent=items.filter(function(i){return recs[key(i.ref,i.taille)]}).length+" / "+items.length;
   });
   e.target.value="";
 }
