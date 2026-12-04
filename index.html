@@ -210,13 +210,22 @@ var CPF=["ample","normale","ajustée"],CPZ=["宽松","正常","贴身"];
 /* 存储（只在这台手机） */
 function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast(tr("手机存储不可用","Stockage indisponible"))}}
-var items=load("m2.items",[]);   // 来自 MC：{ref,taille,cat,saison,comp}
+/* MC 的 Taille 一格里写了几个码（「44/46, 46/48, 48/50」「T1 44-46 T2 48-50」「2*T42-44, 2*T46-48」）→ 拆成几个码 */
+function splitT(t){t=String(t==null?"":t).trim();if(!t)return[""];var p=t.indexOf(",")>=0?t.split(","):t.split(/\s+(?=T\d)/);p=p.map(function(x){return x.trim().replace(/^\d+\s*\*\s*/,"")}).filter(Boolean);return p.length>1?p:[t]}
+function expandItems(list){var out=[],seen={};(list||[]).forEach(function(it){splitT(it.taille).forEach(function(t){var k=key(it.ref,t);if(seen[k])return;seen[k]=1;var n={};for(var x in it)n[x]=it[x];n.taille=t;out.push(n)})});return out}
+var items=expandItems(load("m2.items",[]));   // 来自 MC：{ref,taille,cat,saison,comp}
 var store=load("m2.recs",{});     // key ref|taille，含删除标记
 var itemsAt=load("m2.itemsAt",0);
 var cfg=load("m2.cfg",{repo:"",token:"",name:""});
 var recs={};
-function rebuild(){recs={};Object.keys(store).forEach(function(k){var r=store[k];if(r&&!r.deleted){if(!r.ids){r=migrate(r);store[k]=r}recs[k]=r}});fillT()}
+function rebuild(){recs={};Object.keys(store).forEach(function(k){var r=store[k];if(r&&!r.deleted){if(!r.ids){r=migrate(r);store[k]=r}recs[k]=r}});fillT();linkOld()}
     /* 清单没有尺码时，按款号对上已有记录（同一款号只有一个尺码记录才自动对上） */
+    /* 旧记录的尺码和新清单对不上时（旧记录没有尺码、或者是没拆开的「44/46, 46/48, 48/50」），挂到新清单的码上；store 不动 */
+    var ALIAS={};
+    function linkOld(){ALIAS={};var by={};items.forEach(function(i){(by[i.ref]=by[i.ref]||[]).push(i.taille)});
+      Object.keys(recs).forEach(function(k){var j=k.indexOf("|"),rf=k.slice(0,j),t=k.slice(j+1),ts=by[rf];if(!ts||ts.indexOf(t)>=0)return;
+        var c=null;if(!t){if(ts.length===1)c=ts[0]}else{var sp=splitT(t);if(sp.length>1&&ts.indexOf(sp[0])>=0)c=sp[0]}
+        if(c==null||recs[key(rf,c)])return;recs[key(rf,c)]=recs[k];ALIAS[key(rf,c)]=k;delete recs[k]})}
     function fillT(){var byRef={};Object.keys(recs).forEach(function(k){var i=k.indexOf("|"),rf=k.slice(0,i),t=k.slice(i+1);if(!t)return;(byRef[rf]=byRef[rf]||[]).push(t)});items.forEach(function(it){if(it.taille)return;var ts=byRef[it.ref];if(ts&&ts.length===1&&!recs[key(it.ref,"")])it.taille=ts[0]})}
 rebuild();
 (function(){try{var p=new URLSearchParams(location.search);if(p.get("admin")==="1"){cfg.admin=true;save("m2.cfg",cfg)}
@@ -357,7 +366,7 @@ function form(){
   });
   $("save").addEventListener("click",doSave);
   if($("skip"))$("skip").addEventListener("click",function(){ui.skip[ui.key]=1;goNext()});
-  if($("del")) $("del").addEventListener("click",function(){var b=$("del");if(!b.dataset.s){b.dataset.s=1;b.textContent=tr("再点一次确认删除","Appuyer encore pour confirmer");return}store[ui.key]={deleted:true,at:new Date().toISOString(),by:cfg.name||""};save("m2.recs",store);rebuild();push();ui.key=null;toast(tr("已删除","Supprimé"));render()});
+  if($("del")) $("del").addEventListener("click",function(){var b=$("del");if(!b.dataset.s){b.dataset.s=1;b.textContent=tr("再点一次确认删除","Appuyer encore pour confirmer");return}store[ui.key]={deleted:true,at:new Date().toISOString(),by:cfg.name||""};if(ALIAS[ui.key])store[ALIAS[ui.key]]={deleted:true,at:new Date().toISOString(),by:cfg.name||""};save("m2.recs",store);rebuild();push();ui.key=null;toast(tr("已删除","Supprimé"));render()});
   if(ins[0]&&!saved&&!ui.draft) setTimeout(function(){ins[0].focus()},60);
 }
 function fldHtml(f,r){
@@ -392,6 +401,7 @@ function doSave(){
   if(warn.length&&!ui.confirm){msg.innerHTML="<b>"+tr("请再量一次：","Vérifiez la mesure : ")+"</b>"+warn.join(", ")+"<br>"+tr("没错就再点一次保存。","Si c’est correct, appuyez encore sur Enregistrer.");msg.classList.add("show");ui.confirm=true;return}
   var poids=Math.round(m.poids),mm={};Object.keys(m).forEach(function(k){if(keep[k])mm[k]=m[k]});
   var it=itemBy(ui.key);
+  if(ALIAS[ui.key])store[ALIAS[ui.key]]={deleted:true,at:new Date().toISOString(),by:cfg.name||""};
   store[ui.key]={ids:ids,elastic:o.elastic,sleeve:o.sleeve,e:ui.e,c:ui.c,m:mm,poids:poids,at:new Date().toISOString(),cat:it?it.cat:ui.cat,by:cfg.name||"",v:2};
   save("m2.recs",store);rebuild();push();
   toast("✓ "+ui.key.split("|").join(" "));
@@ -444,7 +454,7 @@ function exportView(){
   $("main").innerHTML=
    '<div class="card"><h2>1. '+tr("导入 MC 文件","Importer le fichier MC")+'</h2><p>'+tr("MC 导出的 Modèle d\'article。重新导入会更新款号清单，已量的数据不会丢。","Export « Modèle d\'article » de MC. Réimporter met à jour la liste sans perdre les mesures.")+'</p><input type="file" id="mc" accept=".xlsx,.xls"><p id="mcinfo" style="margin-top:8px">'+(items.length?tr("当前清单：","Liste actuelle : ")+items.length+tr(" 个款号/尺码"," réf./tailles"):"")+'</p></div>'+
    '<div class="card"><h2>2. '+tr("导出测量结果","Exporter les mesures")+'</h2><p>'+tr("Excel 文件：每行一个款号 + 尺码，含重量、各项尺寸和法语尺码文字。","Fichier Excel : une ligne par réf. + taille, avec poids, mesures et texte FR.")+'</p><button class="btn" id="xl">'+tr("导出 Excel","Exporter Excel")+'</button><button class="btn l" id="fr">'+tr("复制全部法语文字","Copier tous les textes FR")+'</button></div>'+
-   (cfg.admin?'<div class="card"><h2>⭐ '+tr("本周任务（管理员）","Priorités (admin)")+'</h2><p>'+tr("把要优先量的款号粘贴进来，一行一个（可以从 MC、Pilote、Excel 复制）。同一个款号的所有尺码都会加进去。","Collez les réf. prioritaires, une par ligne (depuis MC, Pilote ou Excel). Toutes les tailles de la réf. sont ajoutées.")+'</p>'+
+   (cfg.admin?'<div class="card"><h2>⭐ '+tr("本周任务（管理员）","Priorités (admin)")+'</h2><p>'+tr("把要优先量的款号粘贴进来，一行一个（可以从 MC、Pilote、Excel 复制）。同一个款号的所有尺码都会加进去。要指定尺码就写「款号 : 44/46, 46/48」，清单里没有的码会自动加上。","Collez les réf. prioritaires, une par ligne (depuis MC, Pilote ou Excel). Toutes les tailles de la réf. sont ajoutées. Pour choisir les tailles : « RÉF : 44/46, 46/48 » (les tailles absentes sont ajoutées).")+'</p>'+
      '<textarea class="t" id="tk-in" placeholder="6225C&#10;6260 SWEAT&#10;25926" aria-label="REF"></textarea>'+
      '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 0"><input type="checkbox" id="tk-keep" checked> '+tr("保留上次还没量完的款","Garder les réf. pas encore mesurées")+'</label>'+
      '<button class="btn" id="tk-pub">'+tr("发布任务","Publier")+'</button><button class="btn l" id="tk-clr">'+tr("清空任务","Vider les priorités")+'</button><p id="tk-info" style="margin-top:8px">'+tr("当前任务：","Priorités : ")+tasks.keys.length+tr(" 个，已量 "," · mesurées ")+tasks.keys.filter(function(k){return recs[k]}).length+'</p></div>':'')+
@@ -461,9 +471,14 @@ function exportView(){
     $("tk-pub").addEventListener("click",function(){
       var lines=$("tk-in").value.split(/\r?\n/).map(function(x){return x.trim().toUpperCase()}).filter(Boolean);
       if(!lines.length){toast(tr("先粘贴款号","Collez d’abord des réf."));return}
-      var keys=[],miss=[];
-      lines.forEach(function(r){var m=items.filter(function(i){return i.ref.toUpperCase()===r});if(!m.length)m=items.filter(function(i){return i.ref.toUpperCase().replace(/\s+/g,"")===r.replace(/\s+/g,"")});
+      var keys=[],miss=[],added=0;
+      lines.forEach(function(line){var ci=line.indexOf(":"),r=(ci>=0?line.slice(0,ci):line).trim(),want=ci>=0?splitT(line.slice(ci+1)).filter(Boolean):[];
+        var m=items.filter(function(i){return i.ref.toUpperCase()===r});if(!m.length)m=items.filter(function(i){return i.ref.toUpperCase().replace(/\s+/g,"")===r.replace(/\s+/g,"")});
+        if(want.length){/* 「款号 : 44/46, 46/48」：只要这几个码，清单里没有的码自动加上 */
+          var b=m[0]||{ref:r,cat:"À CLASSER",saison:"",comp:""};
+          m=want.map(function(t){var f=m.find(function(i){return String(i.taille).toUpperCase().replace(/\s+/g,"")===t.replace(/\s+/g,"")});if(f)return f;var n={ref:b.ref,taille:t,cat:b.cat,saison:b.saison||"",comp:b.comp||""};items.push(n);added++;return n})}
         if(!m.length)miss.push(r);m.forEach(function(i){var k=key(i.ref,i.taille);if(keys.indexOf(k)<0)keys.push(k)})});
+      if(added){itemsAt=Date.now();save("m2.items",items);save("m2.itemsAt",itemsAt);rebuild();pushItems()}
       if($("tk-keep").checked)tasks.keys.forEach(function(k){if(!recs[k]&&keys.indexOf(k)<0)keys.push(k)});
       tasks={at:Date.now(),keys:keys};save("m2.tasks",tasks);pushTasks();
       $("tk-info").textContent=tr("已发布 ","Publié : ")+keys.length+(miss.length?tr("；MC 清单里找不到：","  · introuvable dans MC : ")+miss.join(", "):"");
@@ -491,7 +506,7 @@ function importMC(e){
       var s=[r[ix.y],r[ix.s]].filter(function(x){return x!=null&&x!==""}).join(" ");
       out.push({ref:ref,taille:t,cat:String(r[ix.cat]||"").trim(),saison:s,comp:String(r[ix.comp]||"").trim()});
     });
-    items=out;fillT();itemsAt=Date.now();save("m2.items",items);save("m2.itemsAt",itemsAt);pushItems();$("mcinfo").textContent=tr("已导入 ","Importé : ")+out.length+tr(" 个款号/尺码"," réf./tailles");toast(tr("导入完成","Import terminé"));$("count").textContent=items.filter(function(i){return recs[key(i.ref,i.taille)]}).length+" / "+items.length;
+    items=expandItems(out);rebuild();itemsAt=Date.now();save("m2.items",items);save("m2.itemsAt",itemsAt);pushItems();$("mcinfo").textContent=tr("已导入 ","Importé : ")+items.length+tr(" 个款号/尺码"," réf./tailles");toast(tr("导入完成","Import terminé"));$("count").textContent=items.filter(function(i){return recs[key(i.ref,i.taille)]}).length+" / "+items.length;
   });
   e.target.value="";
 }
@@ -540,7 +555,7 @@ function pull(force){
   }).then(function(res){
     res.forEach(function(x){if(!x.o)return;
       if(x.name==="tasks.json"){if((x.o.at||0)>(tasks.at||0)){tasks=x.o;save("m2.tasks",tasks)}return}
-      if(x.name==="items.json"){if((x.o.at||0)>itemsAt){items=x.o.list||[];itemsAt=x.o.at;save("m2.items",items);save("m2.itemsAt",itemsAt)}}
+      if(x.name==="items.json"){if((x.o.at||0)>itemsAt){items=expandItems(x.o.list||[]);itemsAt=x.o.at;save("m2.items",items);save("m2.itemsAt",itemsAt)}}
       else mergeIn(x.o.recs);
     });
     save("m2.recs",store);rebuild();busy=false;
@@ -572,7 +587,7 @@ function pushItems(){
   .then(function(){toast(tr("清单已同步给所有手机","Liste envoyée à tous les téléphones"))}).catch(function(){toast(tr("清单上传失败，稍后再导入一次","Échec de l’envoi de la liste, réimportez plus tard"))});
 }
 /* 自动更新：发现新版本就重新加载（正在录入时不打断） */
-var APPV="20261203b";
+var APPV="20261204a";
 function checkV(){fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){var m=t.match(new RegExp("APP"+"V=\"([0-9a-z]+)\""));if(m&&m[1]!==APPV&&!ui.key&&!busy)location.reload()}).catch(function(){})}
 setInterval(function(){if(document.visibilityState==="visible"){pull();checkV()}},60000);
 document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible"){pull();checkV()}});
